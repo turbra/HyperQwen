@@ -1,0 +1,107 @@
+# Selected, non-secret live configuration observed on 2026-10-19.
+# This is an evidence snapshot, not an applyable Kubernetes manifest.
+snapshotFormat: hyperqwen-rhoai-preflight-v1
+inferenceService:
+  apiVersion: serving.kserve.io/v1beta1
+  kind: InferenceService
+  metadata:
+    name: redhataiqwen35-9b-quantizedw8a
+    namespace: vllm
+    labels:
+      networking.kserve.io/visibility: exposed
+      opendatahub.io/dashboard: "true"
+    annotations:
+      modelFormat: vLLM
+      opendatahub.io/hardware-profile-name: lab-resources
+      opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+      opendatahub.io/model-type: generative
+      security.opendatahub.io/enable-auth: "true"
+      serving.kserve.io/deploymentMode: Standard
+      serving.kserve.io/stop: "false"
+  predictor:
+    automountServiceAccountToken: false
+    deploymentStrategy:
+      type: Recreate
+    minReplicas: 1
+    maxReplicas: 1
+    timeout: 30
+    serviceAccountName: s4-test-bucket-sa
+    model:
+      runtime: redhataiqwen35-9b-quantizedw8a
+      modelFormat:
+        name: vLLM
+      storage:
+        key: s4-test-bucket
+        path: /RedHatAI/Qwen3.5-9B-quantized.w8a8/
+      resources:
+        requests:
+          cpu: 500m
+          memory: 8Gi
+        limits:
+          cpu: "2"
+          memory: 16Gi
+      args:
+        - --max-model-len=40960
+        - --gpu-memory-utilization=0.90
+        - --enable-auto-tool-choice
+        - --tool-call-parser=qwen3_coder
+        - --reasoning-parser=qwen3
+        - --enable-prefix-caching
+        - --enable-chunked-prefill
+        - --language-model-only
+servingRuntime:
+  apiVersion: serving.kserve.io/v1alpha1
+  kind: ServingRuntime
+  metadata:
+    name: redhataiqwen35-9b-quantizedw8a
+    namespace: vllm
+    labels:
+      opendatahub.io/dashboard: "true"
+    annotations:
+      opendatahub.io/serving-runtime-scope: global
+  supportedModelFormats:
+    - name: vLLM
+      autoSelect: true
+  multiModel: false
+  container:
+    name: kserve-container
+    image: registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:5800e12b2a465f15961fcf34b645d79ed4f91ec9161eab22b1205d12682183c8
+    command: [python, -m, vllm.entrypoints.openai.api_server]
+    args:
+      - --port=8080
+      - --model=/mnt/models
+      - --served-model-name={{.Name}}
+    env:
+      HF_HOME: /tmp/hf_home
+hardwareProfile:
+  apiVersion: infrastructure.opendatahub.io/v1
+  kind: HardwareProfile
+  metadata:
+    name: lab-resources
+    namespace: redhat-ods-applications
+  identifiers:
+    - {identifier: cpu, displayName: CPU, resourceType: CPU, defaultCount: 250m, minCount: 250m, maxCount: 10}
+    - {identifier: memory, displayName: Memory, resourceType: Memory, defaultCount: 1Gi, minCount: 256Mi, maxCount: 36Gi}
+observedPod:
+  node: redacted # GPU node hostname omitted from the published snapshot.
+  securityContext: restricted-v2
+  containers: [kserve-container, kube-rbac-proxy]
+  proxyUpstream: http://localhost:8080
+  proxyListenPort: 8443
+  servicePort: 8443
+  modelMount: /mnt/models
+  modelSource: S4 storage initializer via the referenced connection
+  gpuResourceRequest: null
+  gpuResourceLimit: null
+  effectiveArgs:
+    - --port=8080
+    - --model=/mnt/models
+    - --served-model-name=redhataiqwen35-9b-quantizedw8a
+    - --max-model-len=40960
+    - --gpu-memory-utilization=0.90
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    - --enable-prefix-caching
+    - --enable-chunked-prefill
+    - --language-model-only

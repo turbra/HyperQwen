@@ -1,0 +1,138 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: hyperqwen-27b-runtime-template
+  namespace: redhat-ods-applications
+  labels:
+    opendatahub.io/dashboard: 'true'
+  annotations:
+    openshift.io/display-name: HyperQwen 27B on RTX 3090
+    description: HyperQwen single-GPU runtime with prepared target and DFlash2 artifacts
+    opendatahub.io/apiProtocol: REST
+    opendatahub.io/model-type: '["generative"]'
+    opendatahub.io/modelServingSupport: '["single"]'
+    tags: rhoai,kserve,servingruntime
+objects:
+- apiVersion: serving.kserve.io/v1alpha1
+  kind: ServingRuntime
+  metadata:
+    name: hyperqwen-27b
+    labels:
+      opendatahub.io/dashboard: 'true'
+    annotations:
+      opendatahub.io/apiProtocol: REST
+      opendatahub.io/recommended-accelerators: '["nvidia.com/gpu"]'
+      opendatahub.io/serving-runtime-scope: global
+      opendatahub.io/template-display-name: HyperQwen 27B on RTX 3090
+      opendatahub.io/template-name: hyperqwen-27b-runtime-template
+      openshift.io/display-name: HyperQwen 27B
+  spec:
+    annotations:
+      opendatahub.io/kserve-runtime: vllm
+    multiModel: false
+    replicas: 1
+    supportedModelFormats:
+    - name: vLLM
+      autoSelect: false
+    containers:
+    - name: kserve-container
+      image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:2df088a4ca05229f48160b78e62f526deb869568ae851ec6e2db9ec1ceb90639
+      imagePullPolicy: IfNotPresent
+      args:
+      - single
+      env:
+      - name: RHOAI_DEPLOYMENT
+        value: '1'
+      - name: PREPARE
+        value: '0'
+      - name: VERIFY
+        value: '1'
+      - name: ARTIFACT_ROOT
+        value: /mnt/models
+      - name: MODEL
+        value: /mnt/models/target
+      - name: DRAFT
+        value: /mnt/models/drafter
+      - name: EXPECTED_MANIFEST_SHA256
+        value: b4c7a35addf280b8740dd3a4f65994c0f13eb603bf47757a71e48f562c63f054
+      - name: SERVED_MODEL_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: metadata.labels['serving.kserve.io/inferenceservice']
+      - name: HOST
+        value: 0.0.0.0
+      - name: PORT
+        value: '8080'
+      - name: SPEC
+        value: dflash2
+      - name: CTX
+        value: fast
+      - name: MAX_LEN
+        value: '32768'
+      - name: MAX_SEQS
+        value: '4'
+      - name: DFLASH_TOKENS
+        value: '7'
+      - name: PREFIX_CACHE
+        value: '1'
+      - name: GPU_UTIL
+        value: '0.93'
+      - name: API_SERVERS
+        value: '1'
+      - name: HF_HOME
+        value: /cache/hf
+      - name: XDG_CACHE_HOME
+        value: /cache/xdg
+      - name: TRITON_CACHE_DIR
+        value: /cache/triton
+      - name: TORCHINDUCTOR_CACHE_DIR
+        value: /cache/torch
+      - name: CUDA_CACHE_PATH
+        value: /cache/cuda
+      - name: TMPDIR
+        value: /cache
+      ports:
+      - containerPort: 8080
+        protocol: TCP
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8080
+          scheme: HTTP
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 180
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8080
+          scheme: HTTP
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8080
+          scheme: HTTP
+        periodSeconds: 30
+        timeoutSeconds: 5
+        failureThreshold: 3
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+      volumeMounts:
+      - name: compilation-cache
+        mountPath: /cache
+      - name: shm
+        mountPath: /dev/shm
+    volumes:
+    - name: compilation-cache
+      persistentVolumeClaim:
+        claimName: hyperqwen-compilation-cache
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: 8Gi

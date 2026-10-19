@@ -1,0 +1,43 @@
+# Build evidence, not a Kubernetes manifest or execution grant.
+builtAt: '2026-10-19T17:03:11.233342522Z'
+upstreamSourceCommit: 95ac251bc3b71017c883e83004cf4fb188d066a4
+imageTag: docker.io/barbicanboost/hyperqwen-rhoai:95ac251-rhoai3-args
+publishedDigest: sha256:2df088a4ca05229f48160b78e62f526deb869568ae851ec6e2db9ec1ceb90639
+imageConfigDigest: sha256:939a1ec2be81d7d1619015f8f7d60417740ac8914f5041f5b9c9c85bee96028b
+platform: linux/amd64
+configuredUser: '1001'
+inImageTests:
+  run: 16
+  passed: 16
+  skipped: 0
+  deviceDiscovery: device_type mocked for parser construction only; no GPU engine
+    initialized
+checks:
+- exact upstream patches applied
+- shell syntax
+- arbitrary UID cache/temp access
+- full launcher argv parsed by pinned vLLM
+- foreground SIGTERM propagation in process fixture
+- source/image file byte identity
+- anonymous remote digest inspection
+sourceSha256:
+  Containerfile: b2b9657bfac9a5dfb315078e8787e46a12aee05dc9205b69ba2c43e6c45b0212
+  apply_runtime_patches.py: 7000d20b4d2501150f3e8f607813f768aff350536199151641337f4f8290a556
+  runtime_args.py: e1d5d8419e8ca75a46bb2c9656c7c6e7ef5e18e2f33d57bfd563f4a2e53adc48
+  test_runtime_args.py: 1d13bfbe958161767acaea847a826b7f2d81da1593fe020ddf1954f4386d8e5f
+  artifact_manifest.py: eeedc7eab59b7f74e76d31097eef7f33283a53b261e535ce3b08fcacab6d93b7
+liveDeploymentChanged: false
+gpuAcceptanceOnRepairImage: not run; no live rollout
+embeddedLockNote: The image embeds build-time source/model/artifact pins. Its own
+  subsequently published digest is recorded in the repository; artifact verification
+  is independent of runtime-image pin fields.
+sourceTests:
+  run: 37
+  passed: 36
+  skipped: 1
+  skipReason: full native parser/launcher test runs inside the pinned image, not on
+    the host
+liveSpecsIndependentlyComparedUnchanged:
+- InferenceService
+- ServingRuntime
+- generated Deployment

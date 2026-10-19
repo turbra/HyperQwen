@@ -1,0 +1,27 @@
+# Evidence snapshot, not an applyable manifest. No credential contents.
+observedAt: '2026-10-19T16:38:10.454267+00:00'
+model:
+  namespace: vllm
+  inferenceService: hyperqwen-27b
+  visibility: exposed
+  tokenAuthentication: true
+  image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:7b0f70d9d61b8f7b0f3f71e9e61434243c67a5353ae19d0aea1c0d140856ae05
+  replicas: 1
+  updateStrategy: Recreate
+route:
+  name: hyperqwen-27b
+  controllerManaged: true
+  service: hyperqwen-27b-predictor
+  targetPort: https
+  tlsTermination: reencrypt
+  insecurePolicy: Redirect
+caller:
+  serviceAccount: hyperqwen-27b-sa
+  role: hyperqwen-27b-view-role
+  roleBinding: hyperqwen-27b-view
+  tokenSecret: hyper-qwen-default-token-hyperqwen-27b-sa
+validation:
+  missingTokenHTTP: 401
+  invalidTokenHTTP: 401
+  modelCallerTokenHTTP: 200
+  functionalChecks: passed on currently deployed image; not a repair-image rollout

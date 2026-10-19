@@ -1,0 +1,30 @@
+# Recheck these immutable inputs before preparation or a runtime build.
+schemaVersion: 1
+checkedAt: "2026-10-19"
+source:
+  repository: https://github.com/turbra/HyperQwen
+  upstreamRepository: https://github.com/syv-ai/HyperQwen
+  commit: 95ac251bc3b71017c883e83004cf4fb188d066a4
+runtime:
+  upstreamImage: ghcr.io/syv-ai/hyperqwen@sha256:cc4709e6b127673c536c97c28ed58897717137614818542ab003e9a7de172aa3
+  platform: linux/amd64
+  cudaVersion: "13.0.3"
+  derivedImageRepository: docker.io/barbicanboost/hyperqwen-rhoai
+  derivedImageDigest: sha256:2df088a4ca05229f48160b78e62f526deb869568ae851ec6e2db9ec1ceb90639
+  # Observed live image; rollout of derivedImageDigest is deliberately pending.
+  deployedImageDigest: sha256:7b0f70d9d61b8f7b0f3f71e9e61434243c67a5353ae19d0aea1c0d140856ae05
+preparationTooling:
+  sourceCommit: 95ac251bc3b71017c883e83004cf4fb188d066a4
+models:
+  targetBase:
+    repository: dbirks/Qwen3.8-27B-W4A16-AutoRound
+    revision: 1f05c441c4e64ae0549de44fa9ea5a6d43610314
+  fastOverlay:
+    repository: syvai/qwen3.8-27b-3090-fast-variant
+    revision: 124c14e7e8c7d2f5402933b9af368e772a9fcf0c
+  dflash2Drafter:
+    repository: syvai/Qwen3.8-27B-DFlash2-W4A16
+    revision: 4d30ec736ffc6b8688dc2ae2b502d9b48bdec279
+preparedArtifact:
+  s4Prefix: RedHatAI/HyperQwen/sha256-b4c7a35addf280b8740dd3a4f65994c0f13eb603bf47757a71e48f562c63f054
+  manifestSha256: b4c7a35addf280b8740dd3a4f65994c0f13eb603bf47757a71e48f562c63f054

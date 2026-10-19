@@ -1,0 +1,5 @@
+**
+!openshift/
+!openshift/image/
+!openshift/image/*.py
+!openshift/versions.lock.yaml

@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vllm
+resources:
+  - workspace-pvc.yaml
+  - preparation-job.yaml
+configMapGenerator:
+  - name: hyperqwen-release-scripts
+    files:
+      - prepare_release.py
+      - publish_s4.py

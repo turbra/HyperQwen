@@ -39,6 +39,8 @@ have never touched.
 
 ## Quick start
 
+For the RHOAI-managed OpenShift deployment, see [`openshift/`](openshift/README.md).
+
 ```bash
 git clone https://github.com/syv-ai/HyperQwen && cd HyperQwen
 cp .env.example .env                      # PowerShell: Copy-Item .env.example .env

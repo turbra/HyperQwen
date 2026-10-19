@@ -1,0 +1,10 @@
+apiVersion: infrastructure.opendatahub.io/v1
+kind: HardwareProfile
+metadata:
+  name: hyperqwen-27b-single-gpu
+  namespace: redhat-ods-applications
+spec:
+  identifiers:
+    - {identifier: cpu, displayName: CPU, resourceType: CPU, defaultCount: "4", minCount: "2", maxCount: "12"}
+    - {identifier: memory, displayName: Memory, resourceType: Memory, defaultCount: 48Gi, minCount: 32Gi, maxCount: 64Gi}
+    - {identifier: nvidia.com/gpu, displayName: NVIDIA GPU, resourceType: Accelerator, defaultCount: 1, minCount: 1, maxCount: 1}

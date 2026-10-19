@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hyperqwen-27b-sa
+  namespace: vllm
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hyperqwen-27b-view-role
+  namespace: vllm
+rules:
+  - apiGroups: [serving.kserve.io]
+    resources: [inferenceservices]
+    resourceNames: [hyperqwen-27b]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hyperqwen-27b-view
+  namespace: vllm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hyperqwen-27b-view-role
+subjects:
+  - kind: ServiceAccount
+    name: hyperqwen-27b-sa
+---
+# Kubernetes populates this Secret. Never export its data into the repository.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hyper-qwen-default-token-hyperqwen-27b-sa
+  namespace: vllm
+  annotations:
+    kubernetes.io/service-account.name: hyperqwen-27b-sa
+    openshift.io/display-name: hyper-qwen-default-token
+type: kubernetes.io/service-account-token

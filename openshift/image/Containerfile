@@ -1,0 +1,24 @@
+FROM ghcr.io/syv-ai/hyperqwen@sha256:cc4709e6b127673c536c97c28ed58897717137614818542ab003e9a7de172aa3
+
+USER 0
+COPY openshift/image/artifact_manifest.py /app/rhoai/artifact_manifest.py
+COPY openshift/image/apply_runtime_patches.py /app/rhoai/apply_runtime_patches.py
+COPY openshift/image/runtime_args.py openshift/image/test_runtime_args.py /app/rhoai/
+COPY openshift/versions.lock.yaml /app/rhoai/versions.lock.yaml
+RUN /app/venv/bin/python -c 'import yaml' && \
+    /app/venv/bin/python /app/rhoai/apply_runtime_patches.py && \
+    RHOAI_TEST_REAL_PARSER=1 RHOAI_SOURCE_ROOT=/app /app/venv/bin/python -m unittest discover -s /app/rhoai -p test_runtime_args.py -v && \
+    mkdir -p /cache /tmp/hyperqwen /app/rhoai && \
+    chmod 1777 /cache /tmp/hyperqwen && \
+    chmod -R a+rX /app/rhoai
+
+ENV HOME=/cache TMPDIR=/tmp/hyperqwen PYTHONUNBUFFERED=1
+USER 12345:12345
+RUN test -w /cache && test -w /tmp/hyperqwen && \
+    test -r /app/rhoai/versions.lock.yaml && \
+    bash -n /app/docker/entrypoint.sh /app/verify.sh /app/single-user/start_qwen.sh /app/launcher_common.sh
+USER 1001
+EXPOSE 8080
+# Preserve the upstream entrypoint and single-user command after patching.
+ENTRYPOINT ["bash", "docker/entrypoint.sh"]
+CMD ["single"]

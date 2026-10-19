@@ -1,0 +1,7 @@
+[
+  {
+    "op": "add",
+    "path": "/data/exclusive-3090",
+    "value": "version: v1\nflags:\n  migStrategy: single\n"
+  }
+]

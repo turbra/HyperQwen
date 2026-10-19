@@ -1,0 +1,48 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: hyperqwen-27b
+  namespace: vllm
+  labels:
+    networking.kserve.io/visibility: exposed
+    opendatahub.io/dashboard: "true"
+  annotations:
+    modelFormat: vLLM
+    opendatahub.io/connections: s4-test-bucket
+    opendatahub.io/connection-path: /RedHatAI/HyperQwen/sha256-b4c7a35addf280b8740dd3a4f65994c0f13eb603bf47757a71e48f562c63f054/
+    opendatahub.io/hardware-profile-name: hyperqwen-27b-single-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+    opendatahub.io/model-type: generative
+    openshift.io/display-name: HyperQwen 27B
+    security.opendatahub.io/enable-auth: "true"
+    serving.kserve.io/deploymentMode: Standard
+    serving.kserve.io/stop: "false"
+spec:
+  predictor:
+    automountServiceAccountToken: false
+    enableServiceLinks: false
+    deploymentStrategy:
+      type: Recreate
+    minReplicas: 1
+    maxReplicas: 1
+    nodeSelector:
+      nvidia.com/gpu.present: "true"
+    serviceAccountName: s4-test-bucket-sa
+    timeout: 600
+    model:
+      modelFormat:
+        name: vLLM
+      protocolVersion: v2
+      runtime: hyperqwen-27b
+      storage:
+        key: s4-test-bucket
+        path: /RedHatAI/HyperQwen/sha256-b4c7a35addf280b8740dd3a4f65994c0f13eb603bf47757a71e48f562c63f054/
+      resources:
+        requests:
+          cpu: "4"
+          memory: 48Gi
+          nvidia.com/gpu: "1"
+        limits:
+          cpu: "12"
+          memory: 64Gi
+          nvidia.com/gpu: "1"
