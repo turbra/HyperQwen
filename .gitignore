@@ -19,3 +19,9 @@ bench/results/
 fa2/build-*/
 fa2/third_party/
 fa2/python/**/*.so
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
