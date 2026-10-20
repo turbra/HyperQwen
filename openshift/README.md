@@ -24,10 +24,12 @@ Arrange the following before deploying:
 - A working RHOAI model-serving platform and application project.
 - An OpenShift AI administrator who can register the runtime and hardware profile;
   project permissions to manage Jobs, ConfigMaps, PVCs and the model deployment.
-- One exclusively available physical NVIDIA GPU. A shared/time-sliced allocation
-  is not the reference configuration. Ask the platform administrator to provide
-  exclusive capacity; do not change cluster-wide GPU settings as an application
-  installation step.
+- One appropriately configured, unshared physical NVIDIA GPU available to the
+  workload. Requesting `nvidia.com/gpu: 1` does not independently guarantee
+  physical GPU exclusivity when cluster-level sharing is enabled. The platform
+  administrator must provide exclusive capacity. GPU Operator configuration,
+  node allocation policies, time-slicing and infrastructure rollback are managed
+  outside HyperQwen, not as application installation steps.
 - A compatible NVIDIA driver. The pinned image uses CUDA 13.0.3; the reference
   driver is 580.82.07. NVIDIA lists driver 580 or newer for CUDA 13.x, with
   [feature and PTX compatibility caveats](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html).

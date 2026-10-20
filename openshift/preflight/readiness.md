@@ -37,21 +37,15 @@ HyperQwen deployment. The existing 9B service was not stopped or changed.
 
 ## Required differences for HyperQwen
 
-- The current `lab-resources` hardware profile has only CPU and memory fields.
-  Register a **separate** RHOAI hardware profile with exactly one
-  `nvidia.com/gpu` accelerator and a suitable CPU/memory allowance; do not edit
-  the 9B profile. Bead 6 must confirm the generated HyperQwen pod actually
-  requests and limits one GPU.
-- The current 9B pod declares **no** `nvidia.com/gpu` request or limit despite
-  using about 21.9 GiB VRAM at inspection. Scheduler allocation is therefore
-  insufficient to prove exclusive access. Stop 9B, wait for pod termination,
-  and observe actual VRAM release before starting HyperQwen. Check other GPU
-  users as well.
-- The GPU Operator currently defaults to four time-sliced replicas of its one
-  physical GPU. The node has no device-plugin override label. For Bead 5, add a
-  node-specific no-sharing configuration, then confirm the plugin loaded it,
-  `nvidia.com/gpu` allocatable becomes one, and no shared-GPU capacity is
-  positive. Keep the cluster-wide default unchanged.
+- HyperQwen requires a hardware profile and generated predictor with requests
+  and limits for one `nvidia.com/gpu`, plus suitable CPU and memory allowances.
+  An appropriately configured, unshared physical GPU must already be available.
+  Requesting `nvidia.com/gpu: 1` does not independently guarantee physical GPU
+  exclusivity when cluster-level sharing is enabled; the platform administrator
+  is responsible for GPU allocation policy outside this repository.
+- Stop any previous GPU workload through its normal lifecycle controls and wait
+  for pod termination and GPU memory release before starting HyperQwen. Check
+  for other GPU users without changing infrastructure configuration.
 - A local container-auth file had a `docker.io` entry, but push permission had
   not been exercised at preflight. The runtime image was subsequently pushed
   and anonymously pulled by the cluster. The user approved continuing with a
@@ -63,15 +57,17 @@ HyperQwen deployment. The existing 9B service was not stopped or changed.
 
 ## Cutover and rollback boundary
 
-Bead 4 registers only the template and GPU profile; it must not create a
-predictor. In the Bead 5 maintenance window, stop 9B through its RHOAI/KServe
-control, wait for its pod to disappear and VRAM to fall, then apply and verify
-the node-specific exclusive-GPU configuration. Only Bead 6 may deploy the new
-predictor and inspect generated mounts, sidecar, probes, and requests. Keep
+Registering the runtime template and hardware profile does not start a predictor.
+Before cutover, stop the previous workload through its RHOAI/KServe control,
+wait for its pod to disappear and GPU memory to be released, and confirm the
+unshared-GPU prerequisite is satisfied. Then deploy the new predictor and inspect
+generated mounts, containers, probes and resource requests. Keep
 `Recreate`/stop-before-start behavior for replacement pods.
 
 If loading, integrity, authentication, or lifecycle acceptance fails, stop the
-HyperQwen predictor first. Remove the node-specific GPU override to restore
-the recorded four-replica default, resume the unchanged 9B InferenceService,
-and verify its authenticated endpoint and GPU memory. Do not silently lower the
-fixed HyperQwen profile to make an unsuccessful deployment appear accepted.
+HyperQwen predictor first and wait for GPU release. Resume the previously
+accepted model only when its GPU prerequisites are satisfied, then verify its
+authenticated endpoint and GPU memory. GPU Operator changes, node allocation
+policies and infrastructure rollback are outside HyperQwen. Do not silently
+lower the fixed HyperQwen profile to make an unsuccessful deployment appear
+accepted.
