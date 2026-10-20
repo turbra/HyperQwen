@@ -12,6 +12,35 @@ PROFILE = yaml.safe_load((HERE / "hardware-profile.yaml").read_text())
 
 
 class RuntimeTemplateTests(unittest.TestCase):
+    def test_metrics_only_sidecar_preserves_native_monitoring(self):
+        annotations = RUNTIME["spec"]["annotations"]
+        self.assertEqual(annotations["prometheus.io/port"], "9090")
+        self.assertEqual(annotations["prometheus.io/path"], "/metrics")
+        containers = RUNTIME["spec"]["containers"]
+        self.assertEqual([c["name"] for c in containers],
+                         ["kserve-container", "metrics-only"])
+        metrics = containers[1]
+        pin = LOCK["metricsProxy"]
+        self.assertEqual(metrics["image"], pin["imageRepository"] + "@" + pin["imageDigest"])
+        self.assertNotIn("command", metrics)
+        self.assertNotIn("args", metrics)
+        self.assertEqual(metrics["ports"],
+                         [{"name": "metrics", "containerPort": 9090, "protocol": "TCP"}])
+        self.assertEqual(metrics["readinessProbe"]["httpGet"],
+                         {"path": "/metrics", "port": "metrics"})
+        self.assertEqual(metrics["livenessProbe"]["tcpSocket"], {"port": "metrics"})
+        self.assertEqual(metrics["volumeMounts"], [{"name": "metrics-tmp", "mountPath": "/tmp"}])
+        self.assertEqual(metrics["env"], [{"name": "NVIDIA_VISIBLE_DEVICES", "value": "void"}])
+        for resources in metrics["resources"].values():
+            self.assertEqual(set(resources), {"cpu", "memory"})
+        security = metrics["securityContext"]
+        self.assertTrue(security["runAsNonRoot"])
+        self.assertTrue(security["readOnlyRootFilesystem"])
+        self.assertFalse(security["allowPrivilegeEscalation"])
+        self.assertNotIn("runAsUser", security)
+        volume = next(v for v in RUNTIME["spec"]["volumes"] if v["name"] == "metrics-tmp")
+        self.assertEqual(volume, {"name": "metrics-tmp", "emptyDir": {"sizeLimit": "16Mi"}})
+
     def test_dashboard_template_matches_runtime(self):
         template = yaml.safe_load((HERE / "dashboard-template.yaml").read_text())
         self.assertEqual(template, render())
@@ -33,7 +62,7 @@ class RuntimeTemplateTests(unittest.TestCase):
         self.assertEqual(env["SERVED_MODEL_NAME"]["valueFrom"]["fieldRef"]["fieldPath"],
                          "metadata.labels['serving.kserve.io/inferenceservice']")
         for name, value in {"RHOAI_DEPLOYMENT": "1", "PREPARE": "0", "VERIFY": "1",
-                            "HOST": "0.0.0.0",
+                            "HOST": "127.0.0.1",
                             "PORT": "8080", "SPEC": "dflash2",
                             "CTX": "fast", "MAX_LEN": "32768", "MAX_SEQS": "4",
                             "DFLASH_TOKENS": "7", "PREFIX_CACHE": "1"}.items():
@@ -42,9 +71,14 @@ class RuntimeTemplateTests(unittest.TestCase):
         self.assertNotIn("RHOAI_CLUSTER_LOCAL", env)
         for kind in ("startupProbe", "readinessProbe", "livenessProbe"):
             probe = container[kind]
-            self.assertEqual(probe["httpGet"],
-                             {"path": "/health", "port": 8080, "scheme": "HTTP"})
-            self.assertNotIn("exec", probe)
+            self.assertNotIn("httpGet", probe)
+            command = probe["exec"]["command"]
+            self.assertEqual(command[:2], ["/app/venv/bin/python3.12", "-c"])
+            self.assertEqual(command[2], 'import urllib.request\nurllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).close()\n')
+            self.assertEqual(probe["timeoutSeconds"], 5)
+            self.assertEqual(probe["periodSeconds"], 30 if kind == "livenessProbe" else 10)
+            self.assertEqual(probe["failureThreshold"],
+                             180 if kind == "startupProbe" else 3)
 
     def test_storage_and_gpu_are_scoped(self):
         volumes = {volume["name"]: volume for volume in RUNTIME["spec"]["volumes"]}

@@ -20,7 +20,7 @@ replace_once(
     '''    if [ "${RHOAI_DEPLOYMENT:-0}" = 1 ]; then
       [ "$cmd" = single ] && [ "${PREPARE:-}" = 0 ] && [ "${VERIFY:-}" = 1 ] &&
         [ "${SPEC:-}" = dflash2 ] &&
-        [ "${HOST:-}" = 0.0.0.0 ] && [ -z "${VLLM_API_KEY:-}" ] &&
+        [ "${HOST:-}" = 127.0.0.1 ] && [ -z "${VLLM_API_KEY:-}" ] &&
         [ ! -s api_key.txt ] &&
         [ "${PORT:-}" = 8080 ] && [ -n "${SERVED_MODEL_NAME:-}" ] &&
         [ -z "${EXTRA_ARGS:-}" ] || {
@@ -68,16 +68,6 @@ replace_once(
     root / "single-user/start_qwen.sh",
     "  --served-model-name qwen3.8-27b \\\n",
     '  --served-model-name "${SERVED_MODEL_NAME:-qwen3.8-27b}" \\\n',
-)
-
-replace_once(
-    root / "verify.sh",
-    '    *) fail "no API key and HOST=$HOST: anything that can reach this port can use the server. openssl rand -hex 24 > api_key.txt, or unset HOST" ;;',
-    '''    *) if [ "${RHOAI_DEPLOYMENT:-0}" = 1 ] && [ "$HOST" = 0.0.0.0 ]; then
-         warn "no vLLM API key: RHOAI owns the configured authentication and routing boundary"
-       else
-         fail "no API key and HOST=$HOST: anything that can reach this port can use the server. openssl rand -hex 24 > api_key.txt, or unset HOST"
-       fi ;;''',
 )
 
 replace_once(

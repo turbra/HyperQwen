@@ -16,6 +16,12 @@ class PendingRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.desired = yaml.safe_load((ROOT / "runtime/template.yaml").read_text())
         runtime = yaml.safe_load((ROOT / "versions.lock.yaml").read_text())["runtime"]
+        # Exercise a pending release independently of the currently deployed pin.
+        runtime["deployedImageDigest"] = "sha256:" + "0" * 64
+        self.assertNotEqual(runtime["deployedImageDigest"], runtime["derivedImageDigest"])
+        lock = patch.object(checker.yaml, "safe_load", return_value={"runtime": runtime})
+        lock.start()
+        self.addCleanup(lock.stop)
         self.live = copy.deepcopy(self.desired)
         self.live["spec"]["containers"][0]["image"] = runtime["derivedImageRepository"] + "@" + runtime["deployedImageDigest"]
         self.live["spec"]["containers"][0]["env"].insert(1, {"name": "RHOAI_CLUSTER_LOCAL", "value": "1"})

@@ -29,6 +29,8 @@ objects:
   spec:
     annotations:
       opendatahub.io/kserve-runtime: vllm
+      prometheus.io/path: /metrics
+      prometheus.io/port: '9090'
     multiModel: false
     replicas: 1
     supportedModelFormats:
@@ -36,7 +38,7 @@ objects:
       autoSelect: false
     containers:
     - name: kserve-container
-      image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:2df088a4ca05229f48160b78e62f526deb869568ae851ec6e2db9ec1ceb90639
+      image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:2c8b9eae415e2db39de35e6be1dd65574fa3852bf316cacda90122ae714e5cea
       imagePullPolicy: IfNotPresent
       args:
       - single
@@ -60,7 +62,7 @@ objects:
           fieldRef:
             fieldPath: metadata.labels['serving.kserve.io/inferenceservice']
       - name: HOST
-        value: 0.0.0.0
+        value: 127.0.0.1
       - name: PORT
         value: '8080'
       - name: SPEC
@@ -95,26 +97,41 @@ objects:
       - containerPort: 8080
         protocol: TCP
       startupProbe:
-        httpGet:
-          path: /health
-          port: 8080
-          scheme: HTTP
+        exec:
+          command:
+          - /app/venv/bin/python3.12
+          - -c
+          - 'import urllib.request
+
+            urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).close()
+
+            '
         periodSeconds: 10
         timeoutSeconds: 5
         failureThreshold: 180
       readinessProbe:
-        httpGet:
-          path: /health
-          port: 8080
-          scheme: HTTP
+        exec:
+          command:
+          - /app/venv/bin/python3.12
+          - -c
+          - 'import urllib.request
+
+            urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).close()
+
+            '
         periodSeconds: 10
         timeoutSeconds: 5
         failureThreshold: 3
       livenessProbe:
-        httpGet:
-          path: /health
-          port: 8080
-          scheme: HTTP
+        exec:
+          command:
+          - /app/venv/bin/python3.12
+          - -c
+          - 'import urllib.request
+
+            urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).close()
+
+            '
         periodSeconds: 30
         timeoutSeconds: 5
         failureThreshold: 3
@@ -128,6 +145,46 @@ objects:
         mountPath: /cache
       - name: shm
         mountPath: /dev/shm
+    - name: metrics-only
+      image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:fdca6cc298e5bd65537d37c78febf0592a244d0bae30e8a3902dee79d897fc75
+      imagePullPolicy: IfNotPresent
+      env:
+      - name: NVIDIA_VISIBLE_DEVICES
+        value: void
+      ports:
+      - name: metrics
+        containerPort: 9090
+        protocol: TCP
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      readinessProbe:
+        httpGet:
+          path: /metrics
+          port: metrics
+        periodSeconds: 10
+        timeoutSeconds: 3
+        failureThreshold: 3
+      livenessProbe:
+        tcpSocket:
+          port: metrics
+        periodSeconds: 30
+        timeoutSeconds: 1
+        failureThreshold: 3
+      securityContext:
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+      volumeMounts:
+      - name: metrics-tmp
+        mountPath: /tmp
     volumes:
     - name: compilation-cache
       persistentVolumeClaim:
@@ -136,3 +193,6 @@ objects:
       emptyDir:
         medium: Memory
         sizeLimit: 8Gi
+    - name: metrics-tmp
+      emptyDir:
+        sizeLimit: 16Mi

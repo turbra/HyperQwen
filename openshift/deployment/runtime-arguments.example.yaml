@@ -9,9 +9,7 @@ spec:
   predictor:
     model:
       args:
-        - --max-model-len=16384
+        - --max-model-len=32768
         - --max-num-seqs=2
         - --max-num-batched-tokens=1024
-      env:
-        - name: DFLASH_TOKENS
-          value: "7"
+        - '--speculative-config={"num_speculative_tokens":7}'

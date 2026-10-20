@@ -14,9 +14,9 @@ from unittest.mock import patch
 import runtime_args as adapter
 
 
-ENV = {"HOST": "0.0.0.0", "PORT": "8080", "MODEL": "/mnt/models/target",
+ENV = {"HOST": "127.0.0.1", "PORT": "8080", "MODEL": "/mnt/models/target",
        "DRAFT": "/mnt/models/drafter", "SERVED_MODEL_NAME": "hyperqwen-27b"}
-DEFAULTS = ["--host", "0.0.0.0", "--port", "8080", "--served-model-name", "hyperqwen-27b",
+DEFAULTS = ["--host", "127.0.0.1", "--port", "8080", "--served-model-name", "hyperqwen-27b",
             "--max-model-len", "32768", "--max-num-seqs", "4",
             "--gpu-memory-utilization", "0.93", "--enable-prefix-caching",
             "--speculative-config", json.dumps({"method": "dflash", "model": ENV["DRAFT"],
@@ -30,7 +30,8 @@ def fake_parser():
     for name in ("host", "model", "tokenizer", "api-key", "hf-token", "config", "chat-template",
                  "attention-backend", "kv-cache-dtype", "mamba-ssm-cache-dtype", "reasoning-parser",
                  "tool-call-parser", "tool-strict-level", "speculative-config", "compilation-config",
-                 "kv-transfer-config", "mamba-cache-mode", "prefix-cache-retention-interval"):
+                 "kv-transfer-config", "mamba-cache-mode", "prefix-cache-retention-interval",
+                 "uds", "ssl-keyfile", "ssl-certfile"):
         p.add_argument("--" + name)
     for name in ("port", "max-model-len", "max-num-seqs", "api-server-count", "seed",
                  "max-num-batched-tokens", "sse-keep-alive-interval", "block-size",
@@ -46,8 +47,9 @@ def fake_parser():
     p.add_argument("--middleware", action="append")
     p.add_argument("--enable-prefix-caching", action=argparse.BooleanOptionalAction)
     for name in ("enforce-eager", "enable-auto-tool-choice", "enable-prompt-tokens-details",
-                 "disable-log-requests", "language-model-only", "async-scheduling", "headless", "grpc"):
+                 "disable-log-requests", "language-model-only", "headless", "grpc"):
         p.add_argument("--" + name, action="store_true")
+    p.add_argument("--async-scheduling", action=argparse.BooleanOptionalAction)
     return p
 
 
@@ -78,14 +80,14 @@ class RuntimeArgumentTests(unittest.TestCase):
         out = self.merged(args)
         self.assertNotIn("32768", out)
         self.assertIn("--max-model-len=8192", out)
-        env = adapter.launcher_environment(adapter.options(args, self.parser), ENV)
+        env = adapter.launcher_environment(adapter.options(args, self.parser), ENV, self.parser)
         self.assertEqual((env["MAX_LEN"], env["MAX_SEQS"], env["GPU_UTIL"]), ("8192", "2", "0.9"))
 
     def test_boolean_negative_and_negative_number(self):
         out = self.merged(["--no-enable-prefix-caching", "--seed", "-1"])
         self.assertNotIn("--enable-prefix-caching", out)
         self.assertEqual(out[-2:], ["--seed", "-1"])
-        env = adapter.launcher_environment(adapter.options(["--no-enable-prefix-caching"], self.parser), ENV)
+        env = adapter.launcher_environment(adapter.options(["--no-enable-prefix-caching"], self.parser), ENV, self.parser)
         self.assertEqual(env["PREFIX_CACHE"], "0")
 
     def test_scalar_duplicate_last_wins(self):
@@ -117,22 +119,61 @@ class RuntimeArgumentTests(unittest.TestCase):
         cfg = json.loads(out[out.index("--speculative-config") + 1])
         self.assertEqual((cfg["method"], cfg["model"], cfg["num_speculative_tokens"]),
                          ("dflash", ENV["DRAFT"], 3))
-        self.assertEqual(adapter.launcher_environment(adapter.options(supplied, self.parser), ENV)["DFLASH_TOKENS"], "3")
+        self.assertEqual(adapter.launcher_environment(adapter.options(supplied, self.parser), ENV, self.parser)["DFLASH_TOKENS"], "3")
+
+    def test_partial_compilation_override_preserves_derived_graph_limit(self):
+        base = ["--compilation-config", '{"max_cudagraph_capture_size":32,"custom_ops":["+silu_and_mul"]}']
+        out = adapter.merge(base, ["--compilation-config", '{"cudagraph_mode":"PIECEWISE"}'], self.parser, ENV)
+        self.assertEqual(out.count("--compilation-config"), 1)
+        cfg = json.loads(out[1])
+        self.assertEqual(cfg, {"max_cudagraph_capture_size": 32, "custom_ops": ["+silu_and_mul"],
+                               "cudagraph_mode": "PIECEWISE"})
+
+    def test_cache_bytes_and_scheduler_reach_launcher(self):
+        supplied = ["--kv-cache-memory-bytes=3000000000", "--no-async-scheduling"]
+        env = adapter.launcher_environment(adapter.options(supplied, self.parser), ENV, self.parser)
+        self.assertEqual((env["KV_MEM"], env["ASYNC_SCHED"]), ("3000000000", "0"))
+
+    def test_long_lookup_blocks_reject_async_and_undersized_buffers(self):
+        for supplied, extra in [
+                (["--speculative-config", '{"num_speculative_tokens":15}', "--async-scheduling"], {}),
+                (["--speculative-config", '{"num_speculative_tokens":15}'], {"ASYNC_SCHED": "1"}),
+                ([], {"VLLM_SPEC_DECODE_ATTN_QMAX": "7"}),
+                ([], {"VLLM_SPEC_DECODE_ATTN_QMAX": "invalid"})]:
+            with self.subTest(supplied=supplied, extra=extra), self.assertRaises(adapter.ArgumentError):
+                adapter.launcher_environment(adapter.options(supplied, self.parser), ENV | extra, self.parser)
+        supplied = ["--speculative-config", '{"num_speculative_tokens":15}', "--no-async-scheduling"]
+        env = adapter.launcher_environment(adapter.options(supplied, self.parser), ENV, self.parser)
+        self.assertEqual((env["DFLASH_TOKENS"], env["ASYNC_SCHED"]), ("15", "0"))
+
+    def test_recurrent_dtype_override_replaces_default(self):
+        out = adapter.merge(DEFAULTS + ["--mamba-ssm-cache-dtype", "float16"],
+                            ["--mamba-ssm-cache-dtype=bfloat16"], self.parser, ENV)
+        parsed = self.parser.parse_args([ENV["MODEL"], *out])
+        self.assertEqual(parsed.mamba_ssm_cache_dtype, "bfloat16")
+        self.assertNotIn("float16", out)
+
+    @unittest.skipUnless(os.environ.get("RHOAI_TEST_REAL_PARSER") == "1", "requires pinned vLLM image")
+    def test_native_units_and_dotted_speculation_reach_derivation(self):
+        supplied = ["--max-model-len=32K", "--speculative-config", '{"num_speculative_tokens":5}',
+                    "--speculative-config.num_speculative_tokens=3"]
+        env = adapter.launcher_environment(adapter.options(supplied, self.parser), ENV, self.parser)
+        self.assertEqual((env["MAX_LEN"], env["DFLASH_TOKENS"]), ("32768", "3"))
 
     def test_kv_connector_and_attention_defaults_reach_launcher(self):
         groups = adapter.options(["--kv-transfer-config", '{"kv_connector":"OffloadingConnector","kv_role":"kv_both"}'], self.parser)
         for initial in (ENV, ENV | {"PTH_FA": "", "FA2_FP8KV": "", "PYTORCH_CUDA_ALLOC_CONF": ""}):
-            env = adapter.launcher_environment(groups, initial)
+            env = adapter.launcher_environment(groups, initial, self.parser)
             self.assertEqual((env["PTH_FA"], env["FA2_FP8KV"], env["PYTORCH_CUDA_ALLOC_CONF"]),
                              ("0", "0", "expandable_segments:False"))
         for explicit in ({"PTH_FA": "1"}, {"FA2_FP8KV": "1"}):
             with self.assertRaises(adapter.ArgumentError):
-                adapter.launcher_environment(groups, ENV | explicit)
+                adapter.launcher_environment(groups, ENV | explicit, self.parser)
         attention = adapter.options(["--attention-backend", "TRITON_ATTN"], self.parser)
-        self.assertEqual(adapter.launcher_environment(attention, ENV)["PTH_FA"], "0")
+        self.assertEqual(adapter.launcher_environment(attention, ENV, self.parser)["PTH_FA"], "0")
 
     def test_invariant_conflicts_fail_with_no_value_disclosure(self):
-        for supplied in (["--port=9000"], ["--host=127.0.0.1"], ["--model=/other"],
+        for supplied in (["--port=9000"], ["--host=0.0.0.0"], ["--model=/other"],
                          ["--served-model-name=other"], ["-tp=2"], ["--api-key=secret-value"],
                          ["--speculative-config", '{"model":"/other"}'], ["--headless"],
                          ["--speculative-config.method=mtp"]):
@@ -141,12 +182,46 @@ class RuntimeArgumentTests(unittest.TestCase):
                     self.merged(supplied)
                 self.assertNotIn("secret-value", str(caught.exception))
 
+    def test_noncanonical_listener_environment_is_rejected(self):
+        for host in ("0.0.0.0", "::", "::1", "localhost", "127.0.0.2", ""):
+            with self.subTest(host=host), self.assertRaises(adapter.ArgumentError):
+                adapter.launcher_environment([], ENV | {"HOST": host}, self.parser)
+        with self.assertRaises(adapter.ArgumentError):
+            adapter.launcher_environment([], ENV | {"PORT": "9000"}, self.parser)
+
+    def test_host_encodings_cannot_override_loopback(self):
+        for supplied in (["--host", "0.0.0.0"], ["--host=::"],
+                         ["--ho=0.0.0.0"], ["--host.value=0.0.0.0"],
+                         ["--host=127.0.0.1", "--host=0.0.0.0"]):
+            with self.subTest(args=supplied), self.assertRaises(adapter.ArgumentError):
+                self.merged(supplied)
+        self.merged(["--host=0.0.0.0", "--host=127.0.0.1"])
+
+    def test_exec_checks_unsafe_launcher_defaults_before_running(self):
+        unsafe = list(DEFAULTS)
+        unsafe[unsafe.index("--host") + 1] = "0.0.0.0"
+        with patch.dict(os.environ, ENV, clear=True), patch.object(adapter, "serve_parser", return_value=self.parser), patch.object(os, "execvpe") as execute:
+            with self.assertRaises(adapter.ArgumentError):
+                adapter.main(["exec", "venv/bin/vllm", "serve", ENV["MODEL"], *unsafe])
+            execute.assert_not_called()
+
+    def test_alternate_listener_transports_fail_before_exec(self):
+        for supplied in (["--uds=/tmp/not-a-listener.sock"], ["--grpc"],
+                         ["--headless"], ["--ssl-keyfile=/tmp/not-a-key"],
+                         ["--ssl-certfile=/tmp/not-a-cert"]):
+            with self.subTest(option=supplied[0].split("=")[0]):
+                env = ENV | {"RHOAI_RUNTIME_ARGS_JSON": json.dumps(supplied)}
+                with patch.dict(os.environ, env, clear=True), patch.object(adapter, "serve_parser", return_value=self.parser), patch.object(os, "execvpe") as execute:
+                    with self.assertRaises(adapter.ArgumentError):
+                        adapter.main(["exec", "venv/bin/vllm", "serve", ENV["MODEL"], *DEFAULTS])
+                    execute.assert_not_called()
+
     def test_bad_options_and_missing_values_fail(self):
         for supplied in (["--not-a-vllm-option"], ["--max-model-len"], ["unexpected"],
                          ["--port", "--enforce-eager"], ["--max-model-len=0"]):
             with self.subTest(supplied=supplied):
                 with self.assertRaises(adapter.ArgumentError):
-                    adapter.launcher_environment(adapter.options(supplied, self.parser), ENV)
+                    adapter.launcher_environment(adapter.options(supplied, self.parser), ENV, self.parser)
 
     def test_exec_uses_tokenized_final_argv(self):
         supplied = ["--max-model-len=8192", "--chat-template", "two words\n*; no shell"]
@@ -215,7 +290,7 @@ class LauncherProcessTests(unittest.TestCase):
         binary = self.root / "venv/bin/vllm"
         binary.write_text('#!' + sys.executable + '\nimport json,os,signal,sys,time\n'
                           'if os.environ.get("WAIT_FOR_SIGNAL"): signal.signal(signal.SIGTERM,lambda *a:sys.exit(0))\n'
-                          'print(json.dumps({"argv":sys.argv,"MAX_LEN":os.environ.get("MAX_LEN"),"PREFIX_CACHE":os.environ.get("PREFIX_CACHE")}),flush=True)\n'
+                          'print(json.dumps({"argv":sys.argv,"MAX_LEN":os.environ.get("MAX_LEN"),"PREFIX_CACHE":os.environ.get("PREFIX_CACHE"),"QMAX":os.environ.get("VLLM_SPEC_DECODE_ATTN_QMAX")}),flush=True)\n'
                           'if os.environ.get("WAIT_FOR_SIGNAL"):\n'
                           ' open(os.environ["READY_FILE"],"w").close()\n'
                           ' time.sleep(30)\n')
@@ -223,7 +298,7 @@ class LauncherProcessTests(unittest.TestCase):
         self.env = {"PATH": os.environ["PATH"], "HOME": str(self.root),
                     "PYTHONPATH": str(self.root / "stub") + ":" + str(self.root / "rhoai"),
                     "RHOAI_DEPLOYMENT": "1", "PREPARE": "0", "VERIFY": "1", "SPEC": "dflash2",
-                    "CTX": "fast", "HOST": "0.0.0.0", "PORT": "8080", "SERVED_MODEL_NAME": "hyperqwen-27b",
+                    "CTX": "fast", "HOST": "127.0.0.1", "PORT": "8080", "SERVED_MODEL_NAME": "hyperqwen-27b",
                     "MODEL": str(self.root / "target"), "DRAFT": str(self.root / "drafter"),
                     "MAX_LEN": "32768", "MAX_SEQS": "4", "VLLM_OFFLOAD_KEEP_SHM": "1"}
 
@@ -242,8 +317,37 @@ class LauncherProcessTests(unittest.TestCase):
         self.assertIn("manifest-checked", run.stderr)
         self.assertIn("upstream-checked", run.stderr)
 
+    def test_no_arguments_preserve_full_upstream_command(self):
+        baseline = subprocess.run(["bash", "single-user/start_qwen.sh"], cwd=self.root,
+                                  env=self.env | {"RHOAI_DEPLOYMENT": "0", "PRINT_ARGV": "1"},
+                                  text=True, capture_output=True, timeout=20)
+        run = subprocess.run(["bash", "docker/entrypoint.sh", "single"], cwd=self.root,
+                             env=self.env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(baseline.returncode, 0, baseline.stderr)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout.splitlines()[-1])["argv"], baseline.stdout.splitlines())
+
+    def test_dependent_geometry_and_pin_follow_deployment_arguments(self):
+        run = subprocess.run(["bash", "docker/entrypoint.sh", "single", "--max-num-seqs=2",
+                              "--speculative-config", '{"num_speculative_tokens":3}',
+                              "--kv-cache-memory-bytes=3000000000"], cwd=self.root,
+                             env=self.env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        result = json.loads(run.stdout.splitlines()[-1])
+        command = result["argv"]
+        self.assertEqual(json.loads(command[command.index("--compilation-config") + 1])["max_cudagraph_capture_size"], 8)
+        cfg = json.loads(command[command.index("--speculative-config") + 1])
+        self.assertEqual((cfg["model"], cfg["num_speculative_tokens"], result["QMAX"]),
+                         (self.env["DRAFT"], 3, "4"))
+        self.assertIn("--kv-cache-memory-bytes=3000000000", command)
+        self.assertFalse(any(s.startswith("--kv-cache-memory=") for s in command))
+
     def test_unsafe_environment_and_conflicting_args_fail_before_exec(self):
         for args, extra_env in [([], {"EXTRA_ARGS": "--enforce-eager"}),
+                                ([], {"HOST": "0.0.0.0"}),
+                                ([], {"HOST": "::"}),
+                                ([], {"HOST": "localhost"}),
+                                (["--host=0.0.0.0"], {}),
                                 (["--port=9000"], {}),
                                 (["--api-key=not-a-real-token"], {})]:
             with self.subTest(args=[s.split("=")[0] for s in args], extra_env=bool(extra_env)):

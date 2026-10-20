@@ -36,14 +36,16 @@ class RuntimePatchTests(unittest.TestCase):
             self.assertIn('runtime_args.py launch "$@"', entrypoint)
             self.assertIn('runtime_args.py" exec "$@"',
                           (root / "launcher_common.sh").read_text())
-            self.assertIn('[ "${HOST:-}" = 0.0.0.0 ]', entrypoint)
+            self.assertIn('[ "${HOST:-}" = 127.0.0.1 ]', entrypoint)
             self.assertLess(entrypoint.index("artifact_manifest.py verify"),
                             entrypoint.index("bash verify.sh --no-server"))
             self.assertIn('"${SERVED_MODEL_NAME:-qwen3.8-27b}"',
                           (root / "single-user/start_qwen.sh").read_text())
             self.assertIn('DRAFT=${DRAFT:-', (root / "verify.sh").read_text())
-            self.assertIn('RHOAI owns the configured authentication and routing boundary',
-                          (root / "verify.sh").read_text())
+            verifier = (root / "verify.sh").read_text()
+            self.assertNotIn('RHOAI owns the configured authentication and routing boundary', verifier)
+            self.assertNotIn('RHOAI_DEPLOYMENT', verifier)
+            self.assertIn('*) fail "no API key and HOST=$HOST:', verifier)
             self.assertIn('revision=os.environ["FAST_OVERLAY_REVISION"]',
                           (root / "prepare/fetch_fast_variant.py").read_text())
             self.assertIn('revision=os.environ["DFLASH2_DRAFTER_REVISION"]',
