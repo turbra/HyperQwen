@@ -47,6 +47,7 @@ spec:
         - {name: MAX_SEQS, value: "4"}
         - {name: DFLASH_TOKENS, value: "7"}
         - {name: PREFIX_CACHE, value: "1"}
+        - {name: EMBED_UVA, value: "1"}
         - {name: GPU_UTIL, value: "0.93"}
         - {name: API_SERVERS, value: "1"}
         - {name: HF_HOME, value: /cache/hf}
