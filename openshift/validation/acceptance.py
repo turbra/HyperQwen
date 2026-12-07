@@ -11,7 +11,7 @@ import urllib.request
 
 URL = os.environ["RHOAI_ENDPOINT"].rstrip("/")
 TOKEN = os.environ.get("RHOAI_BEARER_TOKEN")
-MODEL = "hyperqwen-27b"
+MODEL = os.environ.get("MODEL_NAME", "hyperqwen-27b")
 
 
 def request(path, payload=None, token=TOKEN):
@@ -37,7 +37,7 @@ def expect_json(path, payload=None):
     return json.loads(body)
 
 
-def main(near_limit=False, access="protected"):
+def main(near_limit=False, access="protected", context_length=32768):
     if access == "protected":
         assert TOKEN, "RHOAI_BEARER_TOKEN is required for protected access"
         for path, payload in (("/v1/models", None),
@@ -112,36 +112,39 @@ def main(near_limit=False, access="protected"):
     print("streaming completion: PASS")
 
     status, body = request("/v1/chat/completions", {
-        "model": MODEL, "messages": [{"role": "user", "content": "word " * 40000}],
+        "model": MODEL, "messages": [{"role": "user", "content": "word " * (context_length + 1024)}],
         "max_tokens": 16, "temperature": 0})
     assert status == 400
     message = json.loads(body)["error"]["message"]
-    assert "maximum context length is 32768" in message
+    assert f"maximum context length is {context_length}" in message
     print("oversized context rejection: PASS")
 
     if near_limit:
+        prompt_words = context_length * 92 // 100
         status, body = request("/v1/chat/completions", {
             "model": MODEL,
-            "messages": [{"role": "user", "content": "word " * 30000 + "\nReply with DONE."}],
+            "messages": [{"role": "user", "content": "word " * prompt_words + "\nReply with DONE."}],
             "max_tokens": 64, "temperature": 0,
             "chat_template_kwargs": {"enable_thinking": False}})
         assert status == 200, status
         result = json.loads(body)
-        assert result["usage"]["prompt_tokens"] >= 29000
+        assert prompt_words <= result["usage"]["prompt_tokens"] < context_length
         choice = result["choices"][0]
         assert choice["finish_reason"] == "stop" and "DONE" in choice["message"]["content"]
-        print("30k-token valid context: PASS")
+        print(f"valid context ({result['usage']['prompt_tokens']} prompt tokens): PASS")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--near-limit", action="store_true",
-                        help="also exercise a valid prompt near the 32,768-token limit")
+                        help="also exercise a valid prompt near the configured context limit")
+    parser.add_argument("--context-length", type=int, default=32768,
+                        help="expected maximum model length in tokens (default: 32768)")
     parser.add_argument("--access", choices=("protected", "cluster-local"),
                         default="protected", help="expected RHOAI endpoint access mode")
     args = parser.parse_args()
     try:
-        main(args.near_limit, args.access)
+        main(args.near_limit, args.access, args.context_length)
     except (AssertionError, KeyError, ValueError, urllib.error.URLError) as exc:
         print(f"acceptance failed: {exc}", file=sys.stderr)
         raise SystemExit(1)

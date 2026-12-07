@@ -35,7 +35,10 @@ def main():
     manifest = json.loads(manifest_path.read_text())
     digest = sha256(manifest_path)
     files = []
-    for component in ("target", "drafter"):
+    components = ("target",) if manifest.get("schemaVersion") == 2 else ("target", "drafter")
+    if set(manifest["components"]) != set(components):
+        raise SystemExit("unexpected release components")
+    for component in components:
         expected = manifest["components"][component]
         directory = root / component
         if directory.is_symlink() or any(path.is_symlink() for path in directory.rglob("*")):

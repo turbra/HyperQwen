@@ -1,0 +1,75 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: qwen4-inferenceservice
+parameters:
+- name: MANIFEST_SHA256
+  description: SHA-256 of the verified Qwen4 S4 release manifest (64 lowercase hex digits).
+  required: true
+- name: S4_PREFIX_BASE
+  description: S4 key prefix before /sha256-<digest>/, without surrounding slashes.
+  value: RedHatAI/HyperQwen
+- name: CONNECTION
+  description: Existing RHOAI S3 connection.
+  required: true
+- name: STORAGE_SERVICE_ACCOUNT
+  description: Existing predictor service account for storage access.
+  required: true
+- name: HARDWARE_PROFILE_NAMESPACE
+  description: Namespace where the Qwen4 hardware profile is registered.
+  required: true
+- name: HARDWARE_PROFILE_RESOURCE_VERSION
+  description: Current resourceVersion of the registered Qwen4 hardware profile.
+  required: true
+objects:
+- apiVersion: serving.kserve.io/v1beta1
+  kind: InferenceService
+  metadata:
+    name: qwen4-35b-a3b
+    labels:
+      networking.kserve.io/visibility: exposed
+      opendatahub.io/dashboard: 'true'
+    annotations:
+      modelFormat: vLLM
+      opendatahub.io/connections: ${CONNECTION}
+      opendatahub.io/connection-path: /${S4_PREFIX_BASE}/sha256-${MANIFEST_SHA256}/
+      opendatahub.io/hardware-profile-name: qwen4-35b-a3b-single-gpu
+      opendatahub.io/hardware-profile-namespace: ${HARDWARE_PROFILE_NAMESPACE}
+      opendatahub.io/hardware-profile-resource-version: ${HARDWARE_PROFILE_RESOURCE_VERSION}
+      opendatahub.io/model-type: generative
+      openshift.io/display-name: Qwen4-35B-A3B
+      security.opendatahub.io/enable-auth: 'true'
+      serving.kserve.io/deploymentMode: Standard
+      serving.kserve.io/stop: 'true'
+  spec:
+    predictor:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      deploymentStrategy:
+        type: Recreate
+      minReplicas: 1
+      maxReplicas: 1
+      nodeSelector:
+        nvidia.com/gpu.present: 'true'
+      serviceAccountName: ${STORAGE_SERVICE_ACCOUNT}
+      timeout: 600
+      model:
+        modelFormat:
+          name: vLLM
+        protocolVersion: v2
+        runtime: hyperqwen-qwen4-35b-a3b
+        storage:
+          key: ${CONNECTION}
+          path: /${S4_PREFIX_BASE}/sha256-${MANIFEST_SHA256}/
+        resources:
+          requests:
+            cpu: '4'
+            memory: 48Gi
+            nvidia.com/gpu: '1'
+          limits:
+            cpu: '12'
+            memory: 64Gi
+            nvidia.com/gpu: '1'
+        args:
+        - --max-model-len=49152
+        - --max-num-seqs=4

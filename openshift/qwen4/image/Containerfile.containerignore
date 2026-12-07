@@ -1,0 +1,12 @@
+*
+!image
+image/*
+!image/runtime_args.py
+!qwen4
+qwen4/*
+!qwen4/image
+qwen4/image/*
+!qwen4/image/Containerfile
+!qwen4/image/integrate.py
+!qwen4/image/entrypoint.py
+!qwen4/image/release.py

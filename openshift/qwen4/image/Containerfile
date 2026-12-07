@@ -1,0 +1,25 @@
+FROM docker.io/nvidia/cuda@sha256:7c7413a56200486f71f181cad9310f6fd31b6bb21816ade15fc9c1e1e927a5c1 AS stack
+ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PYTHONUNBUFFERED=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3.12 python3.12-venv python3.12-dev build-essential patch curl ca-certificates \
+      cuda-nvcc-13-0 cuda-cudart-dev-13-0 libcurand-dev-13-0 ninja-build \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ARG HYPERQWEN_REV=2a5254ec179596ae89143306c3afa85212851473
+RUN curl -fLsS --retry 3 "https://codeload.github.com/syv-ai/HyperQwen/tar.gz/${HYPERQWEN_REV}" -o /tmp/hq.tar.gz && \
+    echo "1200211173e53244a22893dbb0124640fa22c5f3e887a47835f58d99da46546d  /tmp/hq.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/hq.tar.gz --strip-components=1 "HyperQwen-${HYPERQWEN_REV}/qwen4" && rm /tmp/hq.tar.gz
+ENV VENV=/app/venv PATH=/app/venv/bin:/usr/local/cuda/bin:${PATH} CUDA_HOME=/usr/local/cuda
+RUN python3.12 -m venv "$VENV" && pip install \
+      'https://wheels.vllm.ai/3a3294feba150b371e4b5740206106c8a72099b9/vllm-0.35.0rc1.dev241%2Bg3a3294feb-cp38-abi3-manylinux_2_28_x86_64.whl' \
+      'transformers==5.25.1' tiktoken && \
+    bash qwen4/apply.sh /app/venv/lib/python3.12/site-packages/vllm && \
+    test -s qwen4/data/mtp_vocab64k.pt
+
+FROM stack
+COPY image/runtime_args.py qwen4/image/integrate.py qwen4/image/entrypoint.py qwen4/image/release.py /app/rhoai/
+RUN python3 /app/rhoai/integrate.py && mkdir -p /cache && chmod 1777 /cache
+ENV HOME=/cache HF_HUB_OFFLINE=1 VLLM_NO_USAGE_STATS=1
+USER 1001
+EXPOSE 8080
+ENTRYPOINT ["/app/venv/bin/python", "/app/rhoai/entrypoint.py"]

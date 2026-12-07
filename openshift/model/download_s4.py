@@ -44,7 +44,10 @@ def main():
     if sha256(manifest_file) != expected:
         raise SystemExit("downloaded manifest does not match deployment pin")
     manifest = json.loads(manifest_file.read_text())
-    for component in ("target", "drafter"):
+    components = ("target",) if manifest.get("schemaVersion") == 2 else ("target", "drafter")
+    if set(manifest["components"]) != set(components):
+        raise SystemExit("unexpected release components")
+    for component in components:
         directory = ROOT / component
         directory.mkdir()
         for relative, record in manifest["components"][component].items():

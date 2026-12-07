@@ -77,6 +77,16 @@ class PublishTests(unittest.TestCase):
             self.publish()
         self.assertFalse(self.fake.upload_order)
 
+    def test_qwen4_native_mtp_release_has_no_separate_drafter(self):
+        path = self.root / "manifest.json"
+        manifest = json.loads(path.read_bytes())
+        manifest.update(schemaVersion=2)
+        del manifest["components"]["drafter"]
+        path.write_text(json.dumps(manifest))
+        self.publish()
+        self.assertEqual(len(self.fake.upload_order), 2)
+        self.assertTrue(self.fake.upload_order[0].endswith("/target/file.bin"))
+
     def test_unknown_release_root_rejected(self):
         with patch.dict(publisher.os.environ, {**self.env, "RELEASE_ROOT": "/tmp/elsewhere"}):
             with self.assertRaisesRegex(SystemExit, "invalid release root"):

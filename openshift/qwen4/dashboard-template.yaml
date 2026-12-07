@@ -1,0 +1,194 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: qwen4-runtime-release
+parameters:
+- name: IMAGE_SHA256
+  description: Published Qwen4 runtime image SHA-256 (64 lowercase hex digits).
+  required: true
+- name: MANIFEST_SHA256
+  description: SHA-256 of the verified Qwen4 S4 release manifest (64 lowercase hex digits).
+  required: true
+- name: RUNTIME_REPOSITORY
+  description: OCI repository containing the Qwen4 runtime.
+  value: docker.io/barbicanboost/hyperqwen-rhoai
+objects:
+- apiVersion: template.openshift.io/v1
+  kind: Template
+  metadata:
+    name: hyperqwen-qwen4-35b-a3b-template
+    labels:
+      opendatahub.io/dashboard: 'true'
+    annotations:
+      openshift.io/display-name: Qwen4-35B-A3B on RTX 3090
+      description: Text-only Qwen4 with native multi-token prediction on one RTX 3090.
+      opendatahub.io/apiProtocol: REST
+      opendatahub.io/model-type: '["generative"]'
+      opendatahub.io/modelServingSupport: '["single"]'
+      tags: rhoai,kserve,servingruntime
+  objects:
+  - apiVersion: serving.kserve.io/v1alpha1
+    kind: ServingRuntime
+    metadata:
+      name: hyperqwen-qwen4-35b-a3b
+      labels:
+        opendatahub.io/dashboard: 'true'
+      annotations:
+        opendatahub.io/apiProtocol: REST
+        opendatahub.io/recommended-accelerators: '["nvidia.com/gpu"]'
+        opendatahub.io/serving-runtime-scope: global
+        opendatahub.io/template-display-name: Qwen4-35B-A3B on RTX 3090
+        opendatahub.io/template-name: hyperqwen-qwen4-35b-a3b-template
+        openshift.io/display-name: Qwen4-35B-A3B on RTX 3090
+    spec:
+      annotations:
+        opendatahub.io/kserve-runtime: vllm
+        prometheus.io/path: /metrics
+        prometheus.io/port: '9090'
+      multiModel: false
+      replicas: 1
+      supportedModelFormats:
+      - name: vLLM
+        autoSelect: false
+      containers:
+      - name: kserve-container
+        image: ${RUNTIME_REPOSITORY}@sha256:${IMAGE_SHA256}
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: RHOAI_DEPLOYMENT
+          value: '1'
+        - name: PREPARE
+          value: '0'
+        - name: VERIFY
+          value: '1'
+        - name: ARTIFACT_ROOT
+          value: /mnt/models
+        - name: EXPECTED_MANIFEST_SHA256
+          value: ${MANIFEST_SHA256}
+        - name: MODEL
+          value: /mnt/models/target
+        - name: MODE
+          value: mtp
+        - name: K
+          value: '2'
+        - name: KVM
+          value: '1600000000'
+        - name: HOST
+          value: 127.0.0.1
+        - name: PORT
+          value: '8080'
+        - name: TOOLS
+          value: '1'
+        - name: TOOL_PARSER
+          value: qwen4
+        - name: HF_HUB_OFFLINE
+          value: '1'
+        - name: HOME
+          value: /cache
+        - name: HF_HOME
+          value: /cache/hf
+        - name: XDG_CACHE_HOME
+          value: /cache/xdg
+        - name: TRITON_CACHE_DIR
+          value: /cache/triton
+        - name: TORCHINDUCTOR_CACHE_DIR
+          value: /cache/torch
+        - name: CUDA_CACHE_PATH
+          value: /cache/cuda
+        - name: TMPDIR
+          value: /cache
+        - name: SERVED_MODEL_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.labels['serving.kserve.io/inferenceservice']
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+        startupProbe:
+          exec:
+            command:
+            - /app/venv/bin/python3.12
+            - -c
+            - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).close()
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 180
+        readinessProbe:
+          exec:
+            command:
+            - /app/venv/bin/python3.12
+            - -c
+            - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).close()
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          exec:
+            command:
+            - /app/venv/bin/python3.12
+            - -c
+            - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).close()
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: compilation-cache
+          mountPath: /cache
+        - name: shm
+          mountPath: /dev/shm
+      - name: metrics-only
+        image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:fdca6cc298e5bd65537d37c78febf0592a244d0bae30e8a3902dee79d897fc75
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: void
+        ports:
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        readinessProbe:
+          httpGet:
+            path: /metrics
+            port: metrics
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: metrics
+          periodSeconds: 30
+          timeoutSeconds: 1
+          failureThreshold: 3
+        securityContext:
+          runAsNonRoot: true
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: metrics-tmp
+          mountPath: /tmp
+      volumes:
+      - name: compilation-cache
+        persistentVolumeClaim:
+          claimName: qwen4-compilation-cache
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 8Gi
+      - name: metrics-tmp
+        emptyDir:
+          sizeLimit: 16Mi

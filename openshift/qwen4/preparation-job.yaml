@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qwen4-convert
+spec:
+  activeDeadlineSeconds: 21600
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: convert
+        # CPU conversion uses torch and safetensors from the existing runtime.
+        image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:2c8b9eae415e2db39de35e6be1dd65574fa3852bf316cacda90122ae714e5cea
+        command: [/app/venv/bin/python, /scripts/prepare.py]
+        env:
+        - {name: HOME, value: /workspace}
+        - {name: HF_HOME, value: /workspace/hf}
+        - {name: HF_HUB_OFFLINE, value: "0"}
+        - {name: HF_HUB_DISABLE_XET, value: "1"}
+        - {name: NVIDIA_VISIBLE_DEVICES, value: void}
+        - {name: OMP_NUM_THREADS, value: "2"}
+        resources:
+          requests: {cpu: 500m, memory: 28Gi}
+          limits: {cpu: "3", memory: 38Gi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        volumeMounts:
+        - {name: workspace, mountPath: /workspace}
+        - {name: scripts, mountPath: /scripts, readOnly: true}
+      volumes:
+      - name: workspace
+        persistentVolumeClaim: {claimName: qwen4-preparation-workspace}
+      - name: scripts
+        configMap: {name: qwen4-converter-2a5254e}

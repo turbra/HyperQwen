@@ -5,6 +5,8 @@ OpenShift AI. The reference configuration uses one RTX 3090 with 24 GB VRAM,
 one replica, a 32,768-token context, DFlash2 speculative decoding, reasoning and
 tool calling. Vision is disabled.
 
+For a Qwen4-35B-A3B replacement, use the [Qwen4 deployment manifests](qwen4/README.md).
+
 HyperQwen is a custom community runtime, not Red Hat's supported vLLM image.
 RHOAI/KServe owns deployment, bearer-token authentication, routing and lifecycle.
 The application consumes existing GPU, object-storage, registry and monitoring

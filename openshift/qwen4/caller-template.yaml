@@ -1,0 +1,61 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: qwen4-caller
+parameters:
+- name: INFERENCESERVICE_UID
+  description: UID of the qwen4-35b-a3b InferenceService in the target project.
+  required: true
+- name: APP_NAMESPACE
+  description: Project containing the model and its caller.
+  required: true
+- name: CLIENT_NAME
+  description: Client's lowercase DNS label for its token.
+  required: true
+objects:
+- apiVersion: v1
+  kind: ServiceAccount
+  metadata:
+    name: qwen4-35b-a3b-sa
+    ownerReferences: &owner
+    - apiVersion: serving.kserve.io/v1beta1
+      kind: InferenceService
+      name: qwen4-35b-a3b
+      uid: ${INFERENCESERVICE_UID}
+      blockOwnerDeletion: false
+- apiVersion: rbac.authorization.k8s.io/v1
+  kind: Role
+  metadata:
+    name: qwen4-35b-a3b-view-role
+    labels: &dashboard
+      opendatahub.io/dashboard: 'true'
+    ownerReferences: *owner
+  rules:
+  - apiGroups: [serving.kserve.io]
+    resources: [inferenceservices]
+    resourceNames: [qwen4-35b-a3b]
+    verbs: [get]
+- apiVersion: rbac.authorization.k8s.io/v1
+  kind: RoleBinding
+  metadata:
+    name: qwen4-35b-a3b-view
+    labels: *dashboard
+    ownerReferences: *owner
+  roleRef:
+    apiGroup: rbac.authorization.k8s.io
+    kind: Role
+    name: qwen4-35b-a3b-view-role
+  subjects:
+  - kind: ServiceAccount
+    name: qwen4-35b-a3b-sa
+    namespace: ${APP_NAMESPACE}
+- apiVersion: v1
+  kind: Secret
+  metadata:
+    name: ${CLIENT_NAME}-qwen4-35b-a3b-sa
+    labels: *dashboard
+    ownerReferences: *owner
+    annotations:
+      kubernetes.io/service-account.name: qwen4-35b-a3b-sa
+      openshift.io/display-name: ${CLIENT_NAME}
+  type: kubernetes.io/service-account-token

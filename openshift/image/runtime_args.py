@@ -229,10 +229,10 @@ def launcher_environment(groups, env, parser):
     return result
 
 
-def merge(defaults, supplied, parser, env):
+def merge(defaults, supplied, parser, env, contract=check_contract):
     base = last_options(options(defaults, parser))
     custom = last_options(options(supplied, parser))
-    check_contract(custom, env)
+    contract(custom, env)
     keys = {g.key for g in custom}
     roots = {g.dest for g in custom if not g.suffix}
     retained = [g for g in base if g.key not in keys and g.dest not in roots]
@@ -244,7 +244,7 @@ def merge(defaults, supplied, parser, env):
             cfg = (json_object(original) if original else {}) | json_object(g)
             g = Option(g.dest, "", ["--" + g.dest.replace("_", "-"), json.dumps(cfg)], [json.dumps(cfg)])
         retained.append(g)
-    check_contract(retained, env)
+    contract(retained, env)
     return [token for g in retained for token in g.tokens]
 
 
