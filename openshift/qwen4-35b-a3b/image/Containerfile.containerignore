@@ -1,0 +1,14 @@
+*
+!shared
+shared/*
+!shared/image
+shared/image/*
+!shared/image/runtime_args.py
+!qwen4-35b-a3b
+qwen4-35b-a3b/*
+!qwen4-35b-a3b/image
+qwen4-35b-a3b/image/*
+!qwen4-35b-a3b/image/Containerfile
+!qwen4-35b-a3b/image/integrate.py
+!qwen4-35b-a3b/image/entrypoint.py
+!qwen4-35b-a3b/image/release.py

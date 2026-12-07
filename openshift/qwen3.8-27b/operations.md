@@ -288,7 +288,7 @@ ServingRuntime already created for an existing model.
 
 1. Retain the known-good desired runtime/deployment settings, image digests,
    model prefix/manifest, custom arguments and caller/storage identity references.
-   Do not export raw Secrets or reuse historical lab snapshots as desired state.
+   Exclude Secret contents from configuration exports.
 2. Stop the model in RHOAI. Wait for the predictor pod to terminate and release
    the GPU before starting another model or changing its serving configuration.
 3. For an update, verify the new immutable artifact/image before selecting it.

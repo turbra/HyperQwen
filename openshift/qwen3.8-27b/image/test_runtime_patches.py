@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 PATCH = Path(__file__).with_name("apply_runtime_patches.py")
 FILES = (
     "docker/entrypoint.sh", "docker/prepare.sh", "single-user/start_qwen.sh",

@@ -43,15 +43,15 @@ ThreadingHTTPServer(('127.0.0.1', 8080), Handler).serve_forever()
 
 class MetricsImageSourceTests(unittest.TestCase):
     def test_base_image_matches_lock(self):
-        lock = yaml.safe_load((HERE.parent / "versions.lock.yaml").read_text())
+        lock = yaml.safe_load((HERE.parents[1] / "qwen3.8-27b" / "versions.lock.yaml").read_text())
         first = (HERE / "metrics.Containerfile").read_text().splitlines()[0]
         self.assertEqual(first, "FROM " + lock["metricsProxy"]["upstreamImage"])
         self.assertRegex(first, r"@sha256:[a-f0-9]{64}$")
 
     def test_build_context_includes_only_required_configuration(self):
-        ignore = (HERE / ".containerignore").read_text().splitlines()
+        ignore = (HERE / "metrics.Containerfile.containerignore").read_text().splitlines()
         self.assertEqual(ignore[0], "**")
-        self.assertIn("!openshift/image/metrics-proxy.conf", ignore)
+        self.assertIn("!metrics-proxy.conf", ignore)
 
 
 @unittest.skipUnless((os.environ.get("METRICS_TEST_IMAGE") and

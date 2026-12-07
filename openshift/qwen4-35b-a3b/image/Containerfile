@@ -17,7 +17,7 @@ RUN python3.12 -m venv "$VENV" && pip install \
     test -s qwen4/data/mtp_vocab64k.pt
 
 FROM stack
-COPY image/runtime_args.py qwen4/image/integrate.py qwen4/image/entrypoint.py qwen4/image/release.py /app/rhoai/
+COPY shared/image/runtime_args.py qwen4-35b-a3b/image/integrate.py qwen4-35b-a3b/image/entrypoint.py qwen4-35b-a3b/image/release.py /app/rhoai/
 RUN python3 /app/rhoai/integrate.py && mkdir -p /cache && chmod 1777 /cache
 ENV HOME=/cache HF_HUB_OFFLINE=1 VLLM_NO_USAGE_STATS=1
 USER 1001

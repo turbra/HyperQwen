@@ -1,7 +1,0 @@
-{
-  "version": 1,
-  "stopped_operation": "Apply the repaired runtime image and register its dashboard Template for live acceptance.",
-  "stop_scope": "execution-path",
-  "authorized_next_action": null,
-  "authority_delta_required": "A live-change request to update the ServingRuntime image and register the dashboard Template, followed by GPU/functional/lifecycle/dashboard acceptance; the current task leaves the live deployment unchanged."
-}

@@ -1,6 +1,0 @@
-**
-!openshift/
-!openshift/image/
-!openshift/image/*.py
-!openshift/image/metrics-proxy.conf
-!openshift/versions.lock.yaml

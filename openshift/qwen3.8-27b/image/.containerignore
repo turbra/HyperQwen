@@ -1,0 +1,11 @@
+**
+!openshift/
+!openshift/qwen3.8-27b/
+!openshift/qwen3.8-27b/image/
+!openshift/qwen3.8-27b/image/apply_runtime_patches.py
+!openshift/qwen3.8-27b/image/artifact_manifest.py
+!openshift/qwen3.8-27b/versions.lock.yaml
+!openshift/shared/
+!openshift/shared/image/
+!openshift/shared/image/runtime_args.py
+!openshift/shared/image/test_runtime_args.py

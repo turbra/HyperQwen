@@ -39,7 +39,7 @@ have never touched.
 
 ## Quick start
 
-For the RHOAI-managed OpenShift deployment, see [`openshift/`](openshift/README.md).
+For Qwen4-35B-A3B or Qwen3.8-27B on RHOAI, choose an [OpenShift deployment guide](openshift/README.md).
 
 ```bash
 git clone https://github.com/syv-ai/HyperQwen && cd HyperQwen

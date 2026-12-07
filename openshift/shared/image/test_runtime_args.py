@@ -257,7 +257,7 @@ class LauncherProcessTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         here = Path(__file__).resolve().parent
-        source = Path(os.environ.get("RHOAI_SOURCE_ROOT", here.parents[1]))
+        source = Path(os.environ["RHOAI_SOURCE_ROOT"]) if "RHOAI_SOURCE_ROOT" in os.environ else here.parents[2]
         files = ("docker/entrypoint.sh", "docker/prepare.sh", "single-user/start_qwen.sh",
                  "verify.sh", "prepare/fetch_fast_variant.py", "prepare/fetch_dflash2.py",
                  "launcher_common.sh", "resolve_config.sh", "resolve_api_key.sh", "single-user/select_model.sh")
@@ -266,7 +266,7 @@ class LauncherProcessTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / name, target)
         if "runtime_args.py launch" not in (self.root / "docker/entrypoint.sh").read_text():
-            subprocess.run([sys.executable, str(here / "apply_runtime_patches.py")],
+            subprocess.run([sys.executable, str(source / "openshift/qwen3.8-27b/image/apply_runtime_patches.py")],
                            env=os.environ | {"RHOAI_PATCH_ROOT": str(self.root)}, check=True, capture_output=True)
         entrypoint = self.root / "docker/entrypoint.sh"
         entrypoint.write_text(entrypoint.read_text().replace("/app", str(self.root)))

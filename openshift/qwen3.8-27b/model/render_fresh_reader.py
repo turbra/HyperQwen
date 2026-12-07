@@ -31,7 +31,7 @@ def main():
     template = template.replace("hyperqwen-fresh-reader", "hyperqwen-fresh-reader" + args.suffix)
     rendered = template.replace("__S4_PREFIX__", prefix.strip("/"))
     rendered = rendered.replace("__MANIFEST_SHA256__", digest)
-    script = (HERE / "download_s4.py").read_text()
+    script = (HERE.parents[1] / "shared/model/download_s4.py").read_text()
     configmap = {"apiVersion": "v1", "kind": "ConfigMap",
                  "metadata": {"name": "hyperqwen-fresh-reader" + args.suffix + "-script",
                               "namespace": "vllm"},
