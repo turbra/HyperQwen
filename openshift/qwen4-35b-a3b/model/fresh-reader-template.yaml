@@ -95,4 +95,4 @@ objects:
             claimName: qwen4-fresh-reader
         - name: scripts
           configMap:
-            name: qwen4-release-tools-v2
+            name: qwen4-release-tools-v3

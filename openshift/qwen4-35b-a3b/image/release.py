@@ -2,12 +2,15 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
+import struct
 
 SOURCE = {"repository": "RadixArk/Qwen4-35B-A3B-NVFP4",
-          "revision": "7d83fac3c8f038eebf69d6373e332853fb5001a7",
+          "revision": "b5e5f103d0413640b83981af5b9cb932fd0e6d53",
           "hyperqwenRevision": "2a5254ec179596ae89143306c3afa85212851473",
+          "converterRevision": "43203f06faeb6166ac24b9f83979a084576a181d",
           "conversion": ["--mtp", "quant", "--lm-head", "int8", "--embed", "nvfp4", "--dense", "int8"]}
 REQUIRED = {"ple-ngram.safetensors", "model.safetensors.index.json", "config.json",
             "tokenization_qwen4.py", "encoding_qwen4.py", "tiktoken.model", "tokenizer_config.json"}
@@ -38,6 +41,7 @@ def inventory(root):
         raise ValueError("index and checkpoint shards differ")
     # The converter moves PLE tensors into one shared shard and leaves some
     # numbered shards empty. Verify that every tensor still has an index entry.
+    scales = {}
     for name in files:
         if not name.endswith(".safetensors"):
             continue
@@ -46,14 +50,30 @@ def inventory(root):
             if not 0 < size <= min(files[name]["size"] - 8, 100_000_000):
                 raise ValueError(f"invalid safetensors header: {name}")
             tensors = json.loads(stream.read(size))
+            for key, tensor in tensors.items():
+                match = re.fullmatch(r"mtp\.layers\.0\.mlp\.experts\.(\d+)\.(gate_proj|up_proj)\.weight_scale_2", key)
+                if not match:
+                    continue
+                start, end = tensor["data_offsets"]
+                if (tensor["dtype"] != "F32" or end - start != 4
+                        or not 0 <= start < end <= files[name]["size"] - 8 - size):
+                    raise ValueError(f"invalid MTP scale: {key}")
+                stream.seek(8 + size + start)
+                scale, = struct.unpack("<f", stream.read(4))
+                if not math.isfinite(scale) or scale <= 0:
+                    raise ValueError(f"invalid MTP scale: {key}")
+                scales[match.groups()] = scale
         tensors.pop("__metadata__", None)
         if set(tensors) != {k for k, shard in weights.items() if shard == name}:
             raise ValueError(f"tensor index mismatch: {name}")
         if any(not 0 <= t["data_offsets"][0] <= t["data_offsets"][1] <= files[name]["size"] - 8 - size
                for t in tensors.values()):
             raise ValueError(f"invalid tensor offsets: {name}")
-    if not any(k.startswith("mtp.layers.0.mlp.experts.") for k in weights):
-        raise ValueError("quantized MTP experts missing")
+    # vLLM fuses gate and up into a single tensor with one global scale.
+    for expert in range(256):
+        gate = scales.get((str(expert), "gate_proj"))
+        if gate is None or gate != scales.get((str(expert), "up_proj")):
+            raise ValueError(f"missing or mismatched MTP scales for expert {expert}")
     config = json.loads((target / "config.json").read_bytes())
     if config["model_type"] != "qwen4_moe" or config["quantization_config"]["quant_method"] != "modelopt":
         raise ValueError("incompatible Qwen4 checkpoint")

@@ -37,4 +37,4 @@ spec:
       - name: workspace
         persistentVolumeClaim: {claimName: qwen4-preparation-workspace}
       - name: scripts
-        configMap: {name: qwen4-converter-2a5254e}
+        configMap: {name: qwen4-converter-43203f0}

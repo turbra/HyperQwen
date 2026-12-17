@@ -14,7 +14,7 @@ from vllm.platforms import current_platform
 
 env = os.environ | {"MODE": "mtp", "MODEL": "/mnt/models/target", "PORT": "8080",
                     "HOST": "127.0.0.1", "SERVED_MODEL_NAME": "test-deployment", "WARMUP": "0",
-                    "QWEN4_MODEL_ARGS": json.dumps(["--max-model-len=32768", "--max-num-seqs=4"])}
+                    "QWEN4_MODEL_ARGS": json.dumps(["--max-model-len=49152", "--max-num-seqs=4"])}
 # Capture bash's real argv at the exec boundary without starting an engine.
 source = Path("/app/qwen4/serve.sh").read_text()
 exec_cmd = "exec /app/venv/bin/python /app/rhoai/entrypoint.py --launch-engine"
@@ -27,7 +27,7 @@ with tempfile.NamedTemporaryFile("w", suffix=".sh") as recipe:
     defaults = json.loads(subprocess.check_output(["bash", recipe.name], env=env, text=True).strip().splitlines()[-1])
 with patch.object(current_platform, "device_type", "cuda"):
     argv = entrypoint.command(defaults, env)
-    assert argv.count("--max-model-len=32768") == 1 and "--max-model-len" not in argv
+    assert argv.count("--max-model-len=49152") == 1 and "--max-model-len" not in argv
     assert argv.count("--max-num-seqs=4") == 1 and "--max-num-seqs" not in argv
     assert argv[argv.index("--served-model-name") + 1] == "test-deployment"
     for unsafe in ("--host=0.0.0.0", "--speculative-config.method=dflash", "--mamba-ssm-cache-dtype=float16"):

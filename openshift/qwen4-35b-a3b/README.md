@@ -5,7 +5,7 @@ Deploy Qwen4 on one unshared 24 GB RTX 3090 using RHOAI Standard model serving. 
 ## Release inputs
 
 - The pinned Qwen4 runtime image is built from [HyperQwen PR #499 at `2a5254e`](https://github.com/syv-ai/HyperQwen/tree/2a5254ec179596ae89143306c3afa85212851473/qwen4). It verifies the mounted release, uses the RHOAI deployment name, and merges deployment arguments with the Qwen4 launcher defaults. The image includes the MTP vocabulary and offline tokenizer dependencies.
-- A verified S4 release made from the [pinned RadixArk checkpoint](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/tree/7d83fac3c8f038eebf69d6373e332853fb5001a7) with `--mtp quant --lm-head int8 --embed nvfp4 --dense int8`. The release root contains `manifest.json` and `target/`, including the converted MTP tensors, `ple-ngram.safetensors` and native tokenizer files. Use the **prepared manifest's SHA-256**, not the Hub revision.
+- A verified S4 release made from the [pinned RadixArk checkpoint](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/tree/b5e5f103d0413640b83981af5b9cb932fd0e6d53) with `--mtp quant --lm-head int8 --embed nvfp4 --dense int8`. The release root contains `manifest.json` and `target/`, including the converted MTP tensors, `ple-ngram.safetensors` and native tokenizer files. Use the **prepared manifest's SHA-256**, not the Hub revision.
 - The claims in [storage.yaml](storage.yaml) reserve 120 GiB for preparation, 64 GiB for an independent read of the published release and 20 GiB for the serving compilation cache. Select a suitable project storage class if the cluster default cannot provision these claims. Place the serving cache where the GPU node can mount it. KServe also needs node ephemeral storage for a full copy of the release on every new pod.
 
 If you need to prepare the weights or build the runtime, first [build and publish your release](#build-and-publish-your-own-release).
@@ -102,13 +102,13 @@ podman run --rm --network none --user 10001:0 --tmpfs /cache:mode=1777 \
 podman push --digestfile image.digest "$RUNTIME_TAG"
 ```
 
-Set `APP_NAMESPACE` to the model project. Provision the preparation and fresh-reader claims from [storage.yaml](storage.yaml) before conversion. If the cluster has no default storage class, set `spec.storageClassName` in a copy and use that copy for subsequent applies. The Jobs request no GPU. The converter uses the existing pinned preparation environment for PyTorch and safetensors. Set `QWEN4_SOURCE` to a checkout of the pinned PR revision. Set `CONNECTION` and `STORAGE_SERVICE_ACCOUNT` to the existing S4 connection and its service account. Provide the converter and release tools:
+Set `APP_NAMESPACE` to the model project. Provision the preparation and fresh-reader claims from [storage.yaml](storage.yaml) before conversion. If the cluster has no default storage class, set `spec.storageClassName` in a copy and use that copy for subsequent applies. The Jobs request no GPU. The converter uses the existing pinned preparation environment for PyTorch and safetensors. Set `QWEN4_SOURCE` to a HyperQwen checkout at [converter revision `43203f0`](https://github.com/syv-ai/HyperQwen/tree/43203f06faeb6166ac24b9f83979a084576a181d). This converter quantizes the gate and up projections of each MTP expert with a shared scale. Sealing and startup verify all 256 pairs. Set `CONNECTION` and `STORAGE_SERVICE_ACCOUNT` to the existing S4 connection and its service account. Provide the converter and release tools:
 
 ```bash
 oc -n "$APP_NAMESPACE" apply -f openshift/qwen4-35b-a3b/storage.yaml
-oc -n "$APP_NAMESPACE" create configmap qwen4-converter-2a5254e \
+oc -n "$APP_NAMESPACE" create configmap qwen4-converter-43203f0 \
   --from-file=openshift/qwen4-35b-a3b/model/prepare.py --from-file="$QWEN4_SOURCE/qwen4/scripts/convert_q4.py"
-oc -n "$APP_NAMESPACE" create configmap qwen4-release-tools-v2 \
+oc -n "$APP_NAMESPACE" create configmap qwen4-release-tools-v3 \
   --from-file=openshift/qwen4-35b-a3b/image/release.py --from-file=openshift/shared/model/publish_s4.py \
   --from-file=openshift/shared/model/download_s4.py
 oc -n "$APP_NAMESPACE" create -f openshift/qwen4-35b-a3b/model/preparation-job.yaml

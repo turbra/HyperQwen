@@ -9,7 +9,7 @@ import urllib.request
 from huggingface_hub import snapshot_download
 
 REPO = "RadixArk/Qwen4-35B-A3B-NVFP4"
-REV = "7d83fac3c8f038eebf69d6373e332853fb5001a7"
+REV = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
 WORK = Path("/workspace")
 source = WORK / "source"
 target = WORK / "release" / "target"
@@ -34,7 +34,7 @@ for file in meta["siblings"]:
         raise ValueError(f"source checksum mismatch: {path.name}")
 print("Verified pinned source", REV, flush=True)
 converter = Path("/scripts/convert_q4.py")
-if hashlib.sha256(converter.read_bytes()).hexdigest() != "78e2ffc52be7efcdedc6cee5f0adaf33272b905141fd29937efb76bcb9fb547b":
+if hashlib.sha256(converter.read_bytes()).hexdigest() != "33e75b996861ce636b57af60a97998099c04bcf82d615a8dcfef9d309b600a5e":
     raise ValueError("converter checksum mismatch")
 subprocess.run([sys.executable, str(converter), str(source), str(target),
                 "--mtp", "quant", "--lm-head", "int8", "--embed", "nvfp4", "--dense", "int8"], check=True)

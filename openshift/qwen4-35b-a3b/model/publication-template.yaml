@@ -63,7 +63,7 @@ objects:
             claimName: qwen4-preparation-workspace
         - name: scripts
           configMap:
-            name: qwen4-release-tools-v2
+            name: qwen4-release-tools-v3
         initContainers:
         - name: seal
           image: docker.io/barbicanboost/hyperqwen-rhoai@sha256:2c8b9eae415e2db39de35e6be1dd65574fa3852bf316cacda90122ae714e5cea
